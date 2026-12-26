@@ -13,6 +13,13 @@ BLACK_LOTUS, BONUS_LOTUS = 13468, 0.02
 LOTUS_HERBS = {8846, 13464, 13463, 13465, 13466, 13467, 13468, 248821, 248823}
 # Taps per vein: no source for Forever, 3 is a starting value (Classic: 2-4). The addon learns the real number.
 TAPS = 3
+# Plants that are not named like the herb they give (object name on Wowhead vs. item name)
+PLANT_NAMES = {
+    "176586": {"deDE": "Bergsilbersalbei"},  # item: Bergsilberweisling
+    "176642": {"deDE": "Arthas\u2019 Tr\u00e4nen"},  # item: with a straight apostrophe
+    "656160": {"enUS": "Wilted Peacebloom", "deDE": "Verwelkte Friedensblume"},
+    "656161": {"enUS": "Stunted Silverleaf", "deDE": "Verk\u00fcmmertes Silberblatt"},
+}
 
 here = Path(__file__).resolve().parent
 seen, estimates, out = set(), [], []
@@ -62,7 +69,8 @@ for ids, parts, loot, estimate in herbs:
         if herb in LOTUS_HERBS and item == BLACK_LOTUS:
             chance = max(chance, BONUS_LOTUS) if item != herb else chance + BONUS_LOTUS
         result.append((item, chance, amount))
-    write(ids, parts[1], f'kind = "herb", key = {herb}, {"estimate = true, " if estimate else ""}', result)
+    names = "".join(f'{locale} = "{name}", ' for locale, name in PLANT_NAMES.get(ids[0], {}).items())
+    write(ids, parts[1], f'kind = "herb", key = {herb}, {names}{"estimate = true, " if estimate else ""}', result)
 
 aliases = []
 for ids, parts, loot, estimate in read("veins.txt", 5):
