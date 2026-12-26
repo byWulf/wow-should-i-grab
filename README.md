@@ -9,6 +9,8 @@ The value is the average of everything the node can give, at the prices of [Trad
 - **Herbs:** the herb itself plus its chance of Black Lotus, Death Lotus, seeds, Stranglevine, Rosecap, Frilled Lichen, Swiftthistle and so on
 - **Ore veins:** ore and stone from all taps of the vein plus its chance of gems, Arcane Crystals, Pyrite, Bauxite and Pitchblende
 
+After each gather, the **loot messages in the chat** show what it really brought: the value stands behind each item.
+
 The addon **learns from you**: your own gathers correct the average amount of herbs per node and the number of taps per vein, for each character. By default it only shows nodes of professions your character has.
 
 ## Supported game versions
@@ -49,10 +51,11 @@ Then `/reload` in game.
 
 ## Commands
 
-- `/grab options`: opens the settings (price addon, text size, nodes of other professions, object names)
+- `/grab options`: opens the settings (price addon, text size, nodes of other professions, chat line, object names)
 - `/grab prices <tsm|auctionator>`: which addon the prices come from
 - `/grab list`: all herbs and veins by value, and your own average yield
 - `/grab untrained`: also show nodes of professions you do not have
+- `/grab chat`: whether the loot messages of your gathers show their value
 - `/grab scale <50-200>`: text size in percent
 - `/grab source <price source>`: another TSM price source or custom price, e.g. `dbminbuyout`
 - `/grab cvars`: whether the addon switches on the game's object names

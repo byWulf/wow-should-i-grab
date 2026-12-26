@@ -137,6 +137,8 @@ Settings = { VarType = { Boolean = "boolean", String = "string", Number = "numbe
 	CreateSliderOptions = function() return {} end, CreateSlider = function() end, CreateCheckbox = function() end,
 	RegisterAddOnCategory = function() end, OpenToCategory = function() end }
 
+LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE = "Ihr erhaltet Beute: %s.", "Ihr erhaltet Beute: %sx%d."
+ChatFrameUtil = { AddMessageEventFilter = function(event, f) assert(event == "CHAT_MSG_LOOT") lootFilter = f end }
 local ns = {}
 assert(loadfile("Data.lua"))("ShouldIGrab", ns)
 assert(loadfile("ShouldIGrab.lua"))("ShouldIGrab", ns)
@@ -184,14 +186,42 @@ Fire("LOOT_READY") Fire("LOOT_OPENED")
 assert(ShouldIGrabCharDB.herb[13463].n == 1 and ShouldIGrabCharDB.herb[13463].ratio == 1.5)
 loot = { { guid = "Creature-0-1-0-1-1618-1", id = 2447, n = 1 } } Fire("LOOT_READY")
 assert(not ShouldIGrabCharDB.herb[2447])
+-- ... and the loot messages get their value; in every chat window the same
+local line = 0
+local function Message(format, id, n, again)
+	if not again then line = line + 1 end
+	local text = format:format("|cffffffff|Hitem:" .. id .. "::|h[x]|h|r", n)
+	local discard, new, player = lootFilter(nil, "CHAT_MSG_LOOT", text, "Wulfos", "", "", "", "", 0, 0, "", 0, line, "guid")
+	assert(discard == false and (new == nil or (new:sub(1, #text) == text and player == "Wulfos")))
+	return new and new:sub(#text + 1)
+end
+assert(Message("Anna erhält Beute: %sx%d.", 13463, 6) == nil, "somebody else's")
+local suffix = Message(LOOT_ITEM_SELF_MULTIPLE, 13463, 6)
+print("loot message:", suffix)
+assert(suffix:find("^ %(.-%)$"))
+assert(Message(LOOT_ITEM_SELF_MULTIPLE, 13463, 6, true) == suffix)
+suffix = Message(LOOT_ITEM_SELF, 13468)
+print("loot message:", suffix)
+assert(suffix:find("^ %(.-%)$") and not suffix:find(",", 1, true))
+assert(Message(LOOT_ITEM_SELF, 13468) == nil, "bought or looted elsewhere")
 Fire("LOOT_CLOSED")
 
 -- a vein: each loot window is one tap, all windows of one vein count as one gather
 for _ = 1, 4 do
 	loot = { { guid = GUID(3763, 7), id = 2770, n = 1 } }
 	Fire("LOOT_READY") Fire("LOOT_OPENED") Fire("LOOT_CLOSED")
+	assert(Message(LOOT_ITEM_SELF, 2770))
 end
 local vein = ShouldIGrabCharDB.vein["Copper Vein"]
+-- an item that is not loaded yet is read at LOOT_OPENED; no message while switched off
+local getLink = GetLootSlotLink
+GetLootSlotLink = function() end
+loot = { { guid = GUID(1618, 9), id = 2447, n = 3 } } Fire("LOOT_READY")
+assert(Message(LOOT_ITEM_SELF_MULTIPLE, 2447, 3) == nil)
+GetLootSlotLink = getLink Fire("LOOT_OPENED") Fire("LOOT_CLOSED")
+SlashCmdList.SHOULDIGRAB("chat") assert(Message(LOOT_ITEM_SELF_MULTIPLE, 2447, 3) == nil)
+SlashCmdList.SHOULDIGRAB("chat") assert(Message(LOOT_ITEM_SELF_MULTIPLE, 2447, 3))
+ShouldIGrabCharDB.herb[2447] = nil
 assert(vein.n == 1 and math.abs(vein.ratio - 4 / 3) < 1e-9)
 target = { guid = GUID(1731), name = "Kupfervorkommen" } Tick(1) assert(label.shown)
 print("Kupfervorkommen:", label.value.text)

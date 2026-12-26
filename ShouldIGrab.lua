@@ -13,11 +13,11 @@ local MISSING_TTL = 5       -- the same for "no price" (the price addon may stil
 local GAP = 6               -- between the name and the value
 local PRIOR_ALL, PRIOR_NODE = 10, 5 -- gathers the loot data weighs against your own
 
-local DEFAULTS = { priceAddon = "tsm", source = "dbmarket", scale = 100, cvars = true, untrained = false }
+local DEFAULTS = { priceAddon = "tsm", source = "dbmarket", scale = 100, cvars = true, untrained = false, chat = true }
 
 local L = {
 	NO_PRICE = "no price",
-	HELP = "Commands:\n  /grab scale <50-200> - text size in percent\n  /grab options - settings\n  /grab prices <tsm|auctionator> - which addon the prices come from\n  /grab source <TSM price source> - e.g. dbmarket\n  /grab cvars - let the addon switch on the game's object names on/off\n  /grab list - all herbs and veins by value\n  /grab untrained - also show nodes of professions you do not have on/off\n  /grab debug - what the addon sees right now",
+	HELP = "Commands:\n  /grab scale <50-200> - text size in percent\n  /grab options - settings\n  /grab prices <tsm|auctionator> - which addon the prices come from\n  /grab source <TSM price source> - e.g. dbmarket\n  /grab cvars - let the addon switch on the game's object names on/off\n  /grab list - all herbs and veins by value\n  /grab untrained - also show nodes of professions you do not have on/off\n  /grab chat - add the value to the loot messages of your gathers on/off\n  /grab debug - what the addon sees right now",
 	SOURCE = "TSM price source: %s", BAD_SOURCE = "TSM does not know this price source: %s",
 	SCALE = "Text size: %d%%", CVARS = "Switch on object names: %s", UNTRAINED = "Nodes of other professions: %s",
 	ON = "on", OFF = "off", COMBAT = "Not possible in combat.",
@@ -30,11 +30,13 @@ local L = {
 	OPT_ATR_TIP = "Prices of your own auction house scans.",
 	OPT_SCALE = "Text size (%)", OPT_SCALE_TIP = "Size of the value compared to the name.",
 	OPT_UNTRAINED = "Nodes of other professions", OPT_UNTRAINED_TIP = "Also show nodes of professions this character does not have.",
+	CHAT = "Value of your gathers in the chat: %s",
+	OPT_CHAT = "Value of your gathers in the chat", OPT_CHAT_TIP = "Adds the value of what you gathered to the loot messages in the chat.",
 	OPT_CVARS = "Switch on object names", OPT_CVARS_TIP = "Switches on the game settings needed to see object names, and gives yours back when you log out.",
 }
 if GetLocale() == "deDE" then
 	L.NO_PRICE = "kein Preis"
-	L.HELP = "Befehle:\n  /grab scale <50-200> - Textgröße in Prozent\n  /grab options - Einstellungen\n  /grab prices <tsm|auctionator> - aus welchem Addon die Preise kommen\n  /grab source <TSM-Preisquelle> - z. B. dbmarket\n  /grab cvars - ob das Addon die Objektnamen des Spiels einschaltet, an/aus\n  /grab list - alle Kräuter und Erzadern nach Wert\n  /grab untrained - auch Vorkommen von Berufen zeigen, die du nicht hast, an/aus\n  /grab debug - was das Addon gerade sieht"
+	L.HELP = "Befehle:\n  /grab scale <50-200> - Textgröße in Prozent\n  /grab options - Einstellungen\n  /grab prices <tsm|auctionator> - aus welchem Addon die Preise kommen\n  /grab source <TSM-Preisquelle> - z. B. dbmarket\n  /grab cvars - ob das Addon die Objektnamen des Spiels einschaltet, an/aus\n  /grab list - alle Kräuter und Erzadern nach Wert\n  /grab untrained - auch Vorkommen von Berufen zeigen, die du nicht hast, an/aus\n  /grab chat - Wert an die Beutemeldungen deiner Ernte hängen, an/aus\n  /grab debug - was das Addon gerade sieht"
 	L.SOURCE, L.BAD_SOURCE = "TSM-Preisquelle: %s", "TSM kennt diese Preisquelle nicht: %s"
 	L.SCALE, L.CVARS = "Textgröße: %d%%", "Objektnamen einschalten: %s"
 	L.UNTRAINED = "Vorkommen anderer Berufe: %s"
@@ -48,6 +50,8 @@ if GetLocale() == "deDE" then
 	L.OPT_ATR_TIP = "Preise aus deinen eigenen Scans im Auktionshaus."
 	L.OPT_SCALE, L.OPT_SCALE_TIP = "Textgröße (%)", "Größe des Betrags im Vergleich zum Namen."
 	L.OPT_UNTRAINED, L.OPT_UNTRAINED_TIP = "Vorkommen anderer Berufe", "Auch Vorkommen von Berufen zeigen, die dieser Charakter nicht hat."
+	L.CHAT = "Wert deiner Ernte im Chat: %s"
+	L.OPT_CHAT, L.OPT_CHAT_TIP = "Wert deiner Ernte im Chat", "Hängt an die Beutemeldungen im Chat an, was das Abgebaute wert ist."
 	L.OPT_CVARS, L.OPT_CVARS_TIP = "Objektnamen einschalten", "Schaltet die Spieleinstellungen ein, die für Objektnamen nötig sind, und stellt deine beim Ausloggen wieder her."
 end
 
@@ -229,6 +233,8 @@ local function Trained(kind)
 	return trained[kind]
 end
 
+local nodeByGUID = {} -- nodes only recognized by their name, for their loot later
+
 -- The herb or vein the game points at: its loot data, name and GUID
 local function CurrentNode()
 	if Call(UnitIsGameObject, UNIT) ~= true then return nil end
@@ -239,6 +245,7 @@ local function CurrentNode()
 		if name then seenNames[name] = id end
 	else
 		node = NodeByName(name)
+		if node and guid then nodeByGUID[guid] = node end
 	end
 	if node and (db.untrained or Trained(node.kind)) then return node, name, guid end
 end
@@ -553,29 +560,104 @@ if GameTooltip and GameTooltip.SetMinimapMouseover then
 end
 
 ---------------------------------------------------------------------------
--- Learning from your own gathers
+-- Your own gathers: their value in the chat, and learning from them
 ---------------------------------------------------------------------------
 
 local recent = {} -- GUIDs of nodes already counted
 local windowDone = false -- the open loot window is counted (LOOT_READY and LOOT_OPENED both come)
 
-local function Learn()
+local function NodeOf(guid)
+	return guid and (ns.nodes[ObjectID(guid) or 0] or nodeByGUID[guid])
+end
+
+-- The game's own loot message gets the value behind it, so it only counts what really ended up in
+-- the bags: "You receive loot: [Dreamfoil]x3. (2g 10s)"
+local PENDING_TTL = 60 -- seconds a loot window waits for its messages
+local pending = {} -- loot windows whose messages are still to come
+
+local function Expect(guid, items)
+	for index = #pending, 1, -1 do
+		-- (the same herb opened again: what was left in it is in the new window)
+		if GetTime() > pending[index].till or pending[index].guid == guid then table.remove(pending, index) end
+	end
+	pending[#pending + 1] = { guid = guid, items = items, till = GetTime() + PENDING_TTL }
+end
+
+local ownLoot -- patterns of the messages about your own loot
+local function IsOwnLoot(text)
+	if not ownLoot then
+		ownLoot = {}
+		for _, name in ipairs({ "LOOT_ITEM_SELF", "LOOT_ITEM_SELF_MULTIPLE", "LOOT_ITEM_PUSHED_SELF", "LOOT_ITEM_PUSHED_SELF_MULTIPLE" }) do
+			local format = _G[name]
+			if type(format) == "string" then
+				format = format:gsub("%%%d%$", "%%"):gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0")
+				ownLoot[#ownLoot + 1] = format:gsub("%%s", ".-"):gsub("%%d", "%%d+")
+			end
+		end
+	end
+	for _, pattern in ipairs(ownLoot) do
+		if text:find(pattern) then return true end
+	end
+	return false
+end
+
+-- What to add to a loot message, nil if it is not about a node
+local function LootSuffix(text)
+	local itemID = tonumber(text:match("|Hitem:(%d+)"))
+	if not itemID or #pending == 0 or not IsOwnLoot(text) then return nil end
+	local quantity = tonumber((text:match(".*|h(.*)$") or ""):match("x ?(%d+)")) or 1
+	for index, window in ipairs(pending) do
+		if window.items[itemID] and GetTime() <= window.till then
+			local rest = window.items[itemID] - quantity
+			window.items[itemID] = rest > 0 and rest or nil
+			if next(window.items) == nil then table.remove(pending, index) end
+			local price = Price(itemID)
+			return " (" .. (price and Money(price * quantity) or "|cff999999" .. L.NO_PRICE .. "|r") .. ")"
+		end
+	end
+end
+
+-- Every chat window asks for the same message, so the answer is kept until the next one.
+local lastKey, lastSuffix
+local function LootFilter(_, _, text, ...)
+	if not db or not db.chat or Plain(text) == nil then return false end
+	local lineID = Plain((select(10, ...)))
+	local key = type(lineID) == "number" and lineID ~= 0 and lineID or text .. GetTime()
+	if key ~= lastKey then
+		local ok, suffix = pcall(LootSuffix, text)
+		lastKey, lastSuffix = key, ok and suffix or nil
+	end
+	if lastSuffix then return false, text .. lastSuffix, ... end
+	return false
+end
+
+local addFilter = ChatFrameUtil and ChatFrameUtil.AddMessageEventFilter or ChatFrame_AddMessageEventFilter
+if addFilter then addFilter("CHAT_MSG_LOOT", LootFilter) end
+
+local function Learn(final)
 	if windowDone or not (GetNumLootItems and GetLootSourceInfo) then return end
-	local guid, items = nil, {}
+	local guid, items, unread = nil, {}, false
 	for slot = 1, GetNumLootItems() do
 		local source = Call(GetLootSourceInfo, slot)
-		if ns.nodes[ObjectID(source) or 0] and (guid == nil or guid == source) then
+		if NodeOf(source) and (guid == nil or guid == source) then
 			guid = source
 			local link = Call(GetLootSlotLink, slot)
 			local itemID = type(link) == "string" and tonumber(link:match("item:(%d+)"))
 			local ok, _, _, quantity = pcall(GetLootSlotInfo, slot)
 			quantity = ok and Plain(quantity)
-			if itemID and type(quantity) == "number" then items[itemID] = (items[itemID] or 0) + quantity end
+			if itemID and type(quantity) == "number" then
+				items[itemID] = (items[itemID] or 0) + quantity
+			else
+				unread = true
+			end
 		end
 	end
-	if not guid then return end
+	-- (an item the game has not loaded yet at LOOT_READY: LOOT_OPENED follows)
+	if not guid or (unread and not final) then return end
 	windowDone = true
-	local node = ns.nodes[ObjectID(guid)]
+	local node = NodeOf(guid)
+	local herbs = items[node[1][1]] -- (Expect uses the table up)
+	Expect(guid, items)
 	local known = cdb[node.kind]
 	local own = known[node.key] or { n = 0, ratio = 0 }
 	if node.kind == "vein" then
@@ -585,8 +667,8 @@ local function Learn()
 	else
 		-- (no herb in the window: some of it was taken before, this says nothing about the yield)
 		local herb = node[1]
-		if recent[guid] or not items[herb[1]] then return end
-		own.n, own.ratio = own.n + 1, own.ratio + items[herb[1]] / herb[3]
+		if recent[guid] or not herbs then return end
+		own.n, own.ratio = own.n + 1, own.ratio + herbs / herb[3]
 	end
 	recent[guid] = true
 	known[node.key] = own
@@ -699,8 +781,8 @@ function handlers.NAME_PLATE_UNIT_REMOVED(unit)
 	if shown.plate and Call(C_NamePlate.GetNamePlateForUnit, unit) == shown.plate then Hide() end
 end
 function handlers.PLAYER_SOFT_INTERACT_CHANGED() Update() end
-function handlers.LOOT_READY() Learn() end
-handlers.LOOT_OPENED = handlers.LOOT_READY
+function handlers.LOOT_READY() Learn(false) end
+function handlers.LOOT_OPENED() Learn(true) end
 function handlers.LOOT_CLOSED() windowDone = false end
 
 events:SetScript("OnEvent", function(_, event, ...)
@@ -740,6 +822,7 @@ function ns.InitOptions()
 	end
 	Settings.CreateSlider(category, Register("scale", Settings.VarType.Number, L.OPT_SCALE), options, L.OPT_SCALE_TIP)
 	Settings.CreateCheckbox(category, Register("untrained", Settings.VarType.Boolean, L.OPT_UNTRAINED), L.OPT_UNTRAINED_TIP)
+	Settings.CreateCheckbox(category, Register("chat", Settings.VarType.Boolean, L.OPT_CHAT), L.OPT_CHAT_TIP)
 	Settings.CreateCheckbox(category, Register("cvars", Settings.VarType.Boolean, L.OPT_CVARS, function()
 		if db.cvars then ApplyCVars() else RestoreCVars() end
 	end), L.OPT_CVARS_TIP)
@@ -800,6 +883,11 @@ end
 function commands.untrained()
 	db.untrained = not db.untrained
 	Print(L.UNTRAINED:format(OnOff(db.untrained)))
+end
+
+function commands.chat()
+	db.chat = not db.chat
+	Print(L.CHAT:format(OnOff(db.chat)))
 end
 
 local function NodeName(node)
