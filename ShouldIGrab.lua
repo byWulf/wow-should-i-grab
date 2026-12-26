@@ -1,7 +1,8 @@
 -- Should I grab?: what the herb or ore vein in front of you brings on average, right behind its name.
 -- The game gives the object it would interact with ("softinteract") a nameplate. This addon
 -- hangs its own text on that nameplate and never changes anything drawn there by the game or
--- by other addons, so it works alone and together with e.g. Lueur.
+-- by other addons, so it works alone and together with e.g. Lueur. The tooltip of the dots on
+-- the minimap gets the same value behind each name.
 local ADDON, ns = ...
 
 local UNIT = "softinteract"
@@ -35,6 +36,7 @@ if GetLocale() == "deDE" then
 end
 
 local db, cdb
+local seenNames -- object name -> objectID, learned from the nodes you walked up to (this client language)
 
 local function Print(text) print("|cff66dd66Should I grab?|r " .. text) end
 
@@ -139,9 +141,14 @@ local function ObjectID(guid)
 	return type(guid) == "string" and tonumber(guid:match("^GameObject%-%d+%-%d+%-%d+%-%d+%-(%d+)")) or nil
 end
 
--- Some herbs have more object numbers than the loot data knows: those are found by their
--- name, which is the name of the herb item in every client language.
+-- Some herbs have more object numbers than the loot data knows, and the minimap only gives names:
+-- those are found by their name. A herb is named like its item in every client language, veins are
+-- known in English and German; in other languages the addon learns their names when you see them.
 local byName, namesMissing, namesAt = {}, true, 0
+local veinByName = {}
+for _, node in pairs(ns.nodes) do
+	if node.kind == "vein" then veinByName[node[GetLocale()] or node.key] = node end
+end
 
 local function NodeByName(name)
 	if not name then return nil end
@@ -159,7 +166,7 @@ local function NodeByName(name)
 			end
 		end
 	end
-	return byName[name] and byName[name].node
+	return byName[name] and byName[name].node or veinByName[name] or ns.nodes[seenNames[name] or 0]
 end
 
 local SKILL_LINES = { herb = 182, vein = 186 }
@@ -186,7 +193,13 @@ end
 local function CurrentNode()
 	if Call(UnitIsGameObject, UNIT) ~= true then return nil end
 	local guid, name = Call(UnitGUID, UNIT), Call(UnitName, UNIT)
-	local node = ns.nodes[ObjectID(guid) or 0] or NodeByName(name)
+	local id = ObjectID(guid)
+	local node = ns.nodes[id or 0]
+	if node then
+		if name then seenNames[name] = id end
+	else
+		node = NodeByName(name)
+	end
 	if node and (db.untrained or Trained(node.kind)) then return node, name, guid end
 end
 
@@ -320,6 +333,184 @@ local function Update()
 end
 
 ---------------------------------------------------------------------------
+-- Minimap tooltip
+---------------------------------------------------------------------------
+
+local tooltipTexts, tooltipUntil = {}, 0 -- node -> value text (the game rebuilds the tooltip every frame)
+local VALUE_MARK = "|cffcccccc[~>]|r"
+local doneLines = setmetatable({}, { __mode = "k" }) -- unreadable rows that have their value
+local minimapSeen = {} -- reason: what was done with the last readable row
+
+-- The bare name in a row: without icons, colors, links and spaces around it
+local function BareName(row)
+	return (row:gsub("|T.-|t", ""):gsub("|A.-|a", ""):gsub("|H.-|h", ""):gsub("|h", ""):gsub("|cn.-:", "")
+		:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("\194\160", " "):match("^%s*(.-)%s*$"))
+end
+
+local function NodeInRow(row)
+	local name = BareName(row)
+	if name == "" then return nil, "empty" end
+	-- (some addons put a skill, distance or count behind the name)
+	local node = NodeByName(name) or NodeByName((name:gsub("%s*[%(%[:].*$", ""))) or NodeByName((name:gsub("%s+[%-x]?%s*%d.*$", "")))
+	if not node then return nil, "unknown name" end
+	if not (db.untrained or Trained(node.kind)) then return nil, "profession missing" end
+	return node
+end
+
+-- "<icon>Dreamfoil" -> "<icon>Dreamfoil ~1g 89s" for every row that names a herb or vein
+local function WithValues(text)
+	local found = false
+	local result = text:gsub("|n", "\n"):gsub("[^\r\n]+", function(row)
+		if row:find(VALUE_MARK) or row:find(L.NO_PRICE, 1, true) then
+			minimapSeen.reason = "done"
+			return nil
+		end
+		local node, reason = NodeInRow(row)
+		minimapSeen.reason = reason or "added"
+		if not node then return nil end
+		found = true
+		tooltipTexts[node] = tooltipTexts[node] or ValueText(node)
+		return row .. " " .. tooltipTexts[node]
+	end)
+	return found and result or nil
+end
+
+-- The log for bug reports: what each different minimap tooltip looked like and what was done.
+-- Saved as ShouldIGrabDB.minimapLog at /reload or logout; "/grab debug" prints the last entries.
+local LOG_MAX = 80
+local minimapLog, logged = {}, {}
+
+local function Log(text)
+	if logged[text] or #minimapLog >= LOG_MAX then return end
+	logged[text] = true
+	minimapLog[#minimapLog + 1] = date("%H:%M:%S ") .. text
+end
+
+local function IsSecret(value) return issecretvalue ~= nil and issecretvalue(value) == true end
+
+local function Describe(value)
+	if IsSecret(value) then return "<secret>" end
+	if type(value) == "string" then return '"' .. value .. '"' end
+	return tostring(value)
+end
+
+local function DescribeText(region)
+	local ok, text = pcall(region.GetText, region)
+	return ok and Describe(text) or "error " .. Describe(text)
+end
+
+-- The normal case in Forever (seen 2026-12-26, build 71619, out of combat): the tooltip's data is
+-- protected, no addon can read the name. The game's own string
+-- functions still accept it: they compare it with every name the addon knows and hand back a
+-- text in which only the value of the matching one is left. That text is protected as well, so
+-- it can only be shown (the same way Questie shows its lines for protected unit names).
+local function ValueForSecret(secret)
+	local compare, strength = C_Intl.CompareStrings, Enum.CollationStrength.Identical
+	local normalized, form = C_Intl.IsNormalized, Enum.NormalizationForm.Nfc
+	local wrap, digits = C_StringUtil.WrapString, C_StringUtil.TruncateWhenZero
+	local bare = C_StringUtil.StripHyperlinks(secret) -- (also takes the icon away)
+	local result = ""
+	local function Add(name, node)
+		if not (db.untrained or Trained(node.kind)) then return end
+		tooltipTexts[node] = tooltipTexts[node] or ValueText(node)
+		-- equal: 0 -> "" -> normalized; different: a decomposed accent, which is not
+		local equal = normalized(wrap(digits(compare(bare, name, strength)), "e\204\129", ""), form)
+		-- "1" completes an invisible color code in front of the value, "" drops it altogether
+		local gate = digits(C_CurveUtil.EvaluateColorValueFromBoolean(equal, 1, 0))
+		result = result .. wrap(gate, "|c0000000", "|r " .. tooltipTexts[node])
+	end
+	NodeByName("")
+	for name, entry in pairs(byName) do Add(name, entry.node) end
+	for name, node in pairs(veinByName) do Add(name, node) end
+	for name, id in pairs(seenNames) do
+		if not byName[name] and not veinByName[name] and ns.nodes[id] then Add(name, ns.nodes[id]) end
+	end
+	return result
+end
+
+-- Extends the rows the game wrote, as they are on screen now: other addons may have recolored
+-- them. Rows other addons added below are theirs and stay as they are.
+local function OnMinimapTooltip(tooltip, data, way)
+	if not db or (tooltip.IsForbidden and tooltip:IsForbidden()) then return end
+	if GetTime() >= tooltipUntil then tooltipTexts, tooltipUntil = {}, GetTime() + 1 end
+	local tooltipName = Call(tooltip.GetName, tooltip)
+	if not tooltipName or type(data) ~= "table" or IsSecret(data.lines) or type(data.lines) ~= "table" then
+		return Log(("%s: no data (tooltip %s, data %s, lines %s)"):format(way, Describe(tooltipName), type(data),
+			type(data) == "table" and Describe(data.lines) or "-"))
+	end
+	local changed = false
+	for index, line in ipairs(data.lines) do
+		local number = Plain(line.lineIndex) or index
+		local region = _G[tooltipName .. "TextLeft" .. number]
+		if region and not doneLines[line] then
+			-- A row that once showed a protected text (e.g. a unit's name in combat) stays unreadable
+			-- for addons, whatever it shows later. The tooltip's data may still have the plain text then.
+			local before = DescribeText(region)
+			local source = line.leftText
+			local text = Call(region.GetText, region)
+			if text == nil then text = Plain(source) end
+			local result
+			if type(text) == "string" and text ~= "" then
+				local new = WithValues(text)
+				result = "plain, " .. tostring(minimapSeen.reason)
+				if new then
+					doneLines[line] = true
+					region:SetText(new)
+					changed = true
+				end
+			elseif IsSecret(source) then
+				local ok, value = pcall(ValueForSecret, source)
+				if ok then
+					doneLines[line] = true
+					region:SetText(source .. value)
+					result = "protected name compared, value " .. Describe(value)
+				else
+					result = "protected name, comparing failed: " .. Describe(value)
+				end
+			else
+				result = "no text"
+			end
+			local entry = ("%s: %s row %s of %d, data %s, screen before %s, %s, screen after %s"):format(way, tooltipName,
+				tostring(number), #data.lines, Describe(source), before, result, DescribeText(region))
+			if InCombatLockdown() then entry = entry .. ", in combat" end
+			Log(entry)
+			-- (does somebody else change the row afterwards?)
+			if doneLines[line] and way == "callback" then
+				C_Timer.After(0, function() Log(("later: %s row %s shows %s"):format(tooltipName, tostring(number), DescribeText(region))) end)
+			end
+		end
+	end
+	if changed then tooltip:Show() end -- (fits its size to the longer row)
+end
+
+local function SafeMinimapTooltip(tooltip, data, way)
+	-- (an error in here would come back every frame: it is logged instead)
+	local ok, err = pcall(OnMinimapTooltip, tooltip, data, way)
+	if not ok then Log(way .. ": error " .. Describe(err)) end
+end
+
+-- Two ways in, whichever works: the game's own callback for tooltip data, and behind the call
+-- that fills the tooltip, when all other addons are done with it.
+local minimapType = Enum and Enum.TooltipDataType and Enum.TooltipDataType.MinimapMouseover
+local ways = {}
+if minimapType and TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall then
+	ways[#ways + 1] = "callback"
+	TooltipDataProcessor.AddTooltipPostCall(minimapType, function(tooltip, data) SafeMinimapTooltip(tooltip, data, "callback") end)
+end
+if GameTooltip and GameTooltip.SetMinimapMouseover then
+	ways[#ways + 1] = "hook"
+	hooksecurefunc(GameTooltip, "SetMinimapMouseover", function(tooltip)
+		local data = Call(tooltip.GetPrimaryTooltipData, tooltip)
+		-- (nothing under the mouse: no data, or still that of the tooltip before)
+		if type(data) == "table" and Plain(data.type) == minimapType then
+			SafeMinimapTooltip(tooltip, data, "hook")
+		else
+			Log("hook: other data, type " .. (type(data) == "table" and Describe(data.type) or type(data)))
+		end
+	end)
+end
+
+---------------------------------------------------------------------------
 -- Learning from your own gathers
 ---------------------------------------------------------------------------
 
@@ -424,6 +615,9 @@ function handlers.ADDON_LOADED(name)
 	end
 	db.saved = db.saved or {}
 	cdb.herb, cdb.vein = cdb.herb or {}, cdb.vein or {}
+	db.names = db.names or {}
+	seenNames = db.names[GetLocale()] or {}
+	db.names[GetLocale()] = seenNames
 	events:SetScript("OnUpdate", function(_, elapsed)
 		since = since + elapsed
 		if since < INTERVAL then return end
@@ -434,11 +628,18 @@ end
 
 function handlers.PLAYER_ENTERING_WORLD()
 	NodeByName("") -- asks the game for the herb names
+	Log(("start: build %s, %s, ways in: %s, herbalism %s, mining %s, protected texts %s"):format(tostring(GetBuildInfo and select(2, GetBuildInfo())),
+		GetLocale(), table.concat(ways, ", "), tostring(Trained("herb")), tostring(Trained("vein")),
+		tostring(C_Secrets and Call(C_Secrets.HasSecretRestrictions))))
 	-- account settings and other addons' values arrive a little later
 	C_Timer.After(3, ApplyCVars)
 end
 
-function handlers.PLAYER_LOGOUT() RestoreCVars() end
+function handlers.PLAYER_LOGOUT()
+	RestoreCVars()
+	db.minimapSeen = nil -- (of an unreleased version)
+	db.minimapLog = minimapLog
+end
 function handlers.NAME_PLATE_UNIT_ADDED(unit) plateUnits[unit] = true end
 function handlers.NAME_PLATE_UNIT_REMOVED(unit)
 	plateUnits[unit] = nil
@@ -517,6 +718,8 @@ function commands.debug()
 	Print(("object=%s id=%s name=%s node=%s plate=%s anchor=%s lueur=%s"):format(tostring(Call(UnitIsGameObject, UNIT)),
 		tostring(ObjectID(Call(UnitGUID, UNIT))), tostring(name or Call(UnitName, UNIT)), tostring(node ~= nil),
 		tostring(CurrentPlate() ~= nil), tostring(shown.anchor ~= nil), tostring(LueurActive())))
+	print("  minimap: " .. #minimapLog .. " entries, ways in: " .. table.concat(ways, ", "))
+	for i = math.max(1, #minimapLog - 7), #minimapLog do print("  " .. minimapLog[i]:gsub("|", "||"):gsub("\n", "\\n")) end
 	for _, entry in ipairs(NEEDED) do print("  " .. entry[1] .. " = " .. tostring(C_CVar.GetCVar(entry[1]))) end
 end
 

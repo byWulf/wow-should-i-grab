@@ -2,6 +2,8 @@
 
 Shows what a herb or ore vein is worth **right behind its name** as you walk up to it, so you know at a glance whether it is worth the detour: `Dreamfoil ~1g 89s`.
 
+The same value appears in the **minimap tooltip** when you point at the dots of your herb or mineral tracking.
+
 The value is the average of everything the node can give, at your [TradeSkillMaster](https://www.curseforge.com/wow/addons/tradeskill-master) prices (`dbmarket`):
 
 - **Herbs:** the herb itself plus its chance of Black Lotus, Death Lotus, seeds, Stranglevine, Rosecap, Frilled Lichen, Swiftthistle and so on
@@ -23,7 +25,7 @@ Classic Era and other versions are not supported.
 
 ## Works with other addons
 
-The addon needs nothing but TSM. It only adds its own text next to the name on the object's nameplate and never changes what the game or another addon draws there. With [Lueur](https://www.curseforge.com/wow/addons/lueur) the value appears behind Lueur's name, in the same font and size.
+The addon needs nothing but TSM. It only adds its own text next to the name on the object's nameplate and never changes what the game or another addon draws there. In the minimap tooltip the value is added behind the names the game lists. With [Lueur](https://www.curseforge.com/wow/addons/lueur) the value appears behind Lueur's name, in the same font and size.
 
 The game only names objects when its "soft targeting" is on. If it is not, the addon switches on what is missing when you log in and gives your settings back when you log out. While Lueur is active, the addon leaves these settings to Lueur. `/grab cvars` turns this off.
 

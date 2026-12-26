@@ -92,6 +92,32 @@ function GetLootSourceInfo(i) return loot[i].guid, loot[i].n end
 function GetLootSlotLink(i) return "|Hitem:" .. loot[i].id .. "::|h[x]|h" end
 function GetLootSlotInfo(i) return 1, "x", loot[i].n end
 
+Enum = { TooltipDataType = { MinimapMouseover = 21 } }
+local minimapCall, minimapHook
+GameTooltip = { SetMinimapMouseover = function() end }
+function hooksecurefunc(_, name, f) assert(name == "SetMinimapMouseover") minimapHook = f end
+date = os.date
+-- protected texts: a table that knows its text, usable only by the game's string functions
+local Secret = {}
+Secret.__index = Secret
+Secret.__concat = function(a, b)
+	return setmetatable({ s = (getmetatable(a) == Secret and a.s or a) .. (getmetatable(b) == Secret and b.s or b) }, Secret)
+end
+local function S(v) return setmetatable({ s = v }, Secret) end
+local function R(v) if getmetatable(v) == Secret then return v.s end return v end
+local SECRET = S("Briefkasten")
+function issecretvalue(v) return type(v) == "table" and getmetatable(v) == Secret end
+local function Native() -- the client's functions, as documented
+	Enum.CollationStrength, Enum.NormalizationForm = { Identical = 1 }, { Nfc = 1 }
+	C_Intl = { CompareStrings = function(a, b) a, b = R(a), R(b) return S(a == b and 0 or a < b and -1 or 1) end,
+		IsNormalized = function(t) return S(not R(t):find("e\204\129")) end }
+	C_StringUtil = { StripHyperlinks = function(t) return S((R(t):gsub("|T.-|t", ""))) end,
+		TruncateWhenZero = function(n) return S(R(n) == 0 and "" or tostring(R(n))) end,
+		WrapString = function(t, a, b) return S(R(t) == "" and "" or a .. R(t) .. b) end }
+	C_CurveUtil = { EvaluateColorValueFromBoolean = function(c, a, b) return S(R(c) and a or b) end }
+end
+TooltipDataProcessor = { AddTooltipPostCall = function(kind, f) assert(kind == 21) minimapCall = f end }
+
 local ns = {}
 assert(loadfile("Data.lua"))("ShouldIGrab", ns)
 assert(loadfile("ShouldIGrab.lua"))("ShouldIGrab", ns)
@@ -151,9 +177,68 @@ assert(vein.n == 1 and math.abs(vein.ratio - 4 / 3) < 1e-9)
 target = { guid = GUID(1731), name = "Kupfervorkommen" } Tick(1) assert(label.shown)
 print("Kupfervorkommen:", label.value.text)
 
+-- the minimap's tooltip: each row that names a node gets its value, once; others stay as they are
+local shows, tipData = 0
+local tip = { GetName = function() return "Tip" end, Show = function() shows = shows + 1 end, GetPrimaryTooltipData = function() return tipData end }
+local unreadable -- the row once showed a protected text
+local rewrite -- another addon changing the first row before this one sees it
+local function Hover(...)
+	local data = { lines = {} }
+	for i, text in ipairs({ ... }) do
+		data.lines[i] = { leftText = text, lineIndex = i }
+		_G["TipTextLeft" .. i] = Region(UIParent, true)
+		_G["TipTextLeft" .. i].text = text
+	end
+	data.type = 21
+	tipData = data
+	if rewrite then TipTextLeft1.text = rewrite(TipTextLeft1.text) end
+	if unreadable then rawset(TipTextLeft1, "GetText", function() return SECRET end) end
+	minimapCall(tip, data) -- both ways in, and nothing twice
+	minimapHook(tip)
+	return TipTextLeft1.text, TipTextLeft2 and TipTextLeft2.text
+end
+local one, two = Hover("|T136065:0|tTraumblatt", "Briefkasten")
+print("minimap:", one)
+assert(one:find("^|T136065:0|tTraumblatt |cffcccccc~") and select(2, one:gsub("~", "")) == 1 and two == "Briefkasten")
+one = Hover("|A:x:0:0|aFriedensblume\nWolf\n|cffffffffKupfervorkommen|r")
+assert(one:find("^|A:x:0:0|aFriedensblume |c[^\n]+\nWolf\n|cffffffffKupfervorkommen|r |cffcccccc~"))
+assert(shows > 0)
+rewrite = function(text) return "|cffff8000" .. text .. "|r" end
+assert(Hover("Traumblatt"):find("^|cffff8000Traumblatt|r |cffcccccc~"))
+rewrite = function(text) return text .. " (270)" end
+assert(Hover("Traumblatt"):find("^Traumblatt %(270%) |cffcccccc~"))
+rewrite = nil
+one = Hover("Mageres Kupfervorkommen|nTraumblatt")
+assert(select(2, one:gsub("~", "")) == 2)
+assert(Hover(SECRET) == SECRET) -- hidden from addons: left alone, no error
+SlashCmdList.SHOULDIGRAB("debug")
+unreadable = true -- but its data is plain: value added, once
+one = Hover("Sonnengras") assert(one == "Sonnengras")
+one = Hover("Traumblatt")
+assert(one:find("^Traumblatt |cffcccccc~") and select(2, one:gsub("~", "")) == 1, one)
+-- the data is protected too: without the client's functions nothing happens, with them the value shows
+assert(Hover(SECRET) == SECRET)
+Native()
+unreadable = false
+local shown = Hover(S("|T136065:0|tTraumblatt"))
+assert(issecretvalue(shown) and shown.s:find("^|T136065:0|tTraumblatt|c00000001|r |cffcccccc~") and select(2, shown.s:gsub("~", "")) == 1, shown.s)
+print("protected:", shown.s)
+assert(Hover(S("Kupfervorkommen")).s:find("~") and Hover(S("Briefkasten")).s == "Briefkasten")
+-- without the callback the other way in is enough
+local keep = minimapCall
+minimapCall = function() end
+assert(Hover("Traumblatt"):find("~"))
+minimapCall = keep
+-- a name only known from walking up to the node
+assert(Hover("Filon de cuivre") == "Filon de cuivre")
+target = { guid = GUID(1731), name = "Filon de cuivre" } Tick(0.1)
+assert(Hover("Filon de cuivre"):find("~"))
+assert(ShouldIGrabDB.names.deDE["Filon de cuivre"] == 1731)
+
 -- nodes of a profession the character lacks stay blank unless wanted
 C_SkillInfo = { GetNumSkillLines = function() return 5 end, GetSkillLineInfoByID = function(id) return id == 182 and { maxRank = 300 } or nil end }
 Tick(6) assert(not label.shown)
+assert(Hover("Kupfervorkommen") == "Kupfervorkommen")
 SlashCmdList.SHOULDIGRAB("untrained") Tick(1) assert(label.shown)
 
 for _, c in ipairs({ "", "list", "debug", "scale 120", "source bad", "source dbmarket" }) do SlashCmdList.SHOULDIGRAB(c) end
@@ -165,4 +250,6 @@ for k, v in pairs(original) do assert(cvars[k] == v, k) end
 lueur, LueurDB = true, { enabled = true }
 Fire("PLAYER_ENTERING_WORLD")
 for k, v in pairs(original) do assert(cvars[k] == v, k) end
+assert(#ShouldIGrabDB.minimapLog > 3)
+for _, line in ipairs(ShouldIGrabDB.minimapLog) do print("  log", line) assert(not line:find(": error")) end
 print("all tests passed")
