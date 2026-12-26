@@ -50,4 +50,4 @@ Plain copy (not a clone) of `ShouldIGrab.toc`, `ShouldIGrab.lua`, `Data.lua` in 
 
 ## Releasing
 
-Not published yet. Needs a CurseForge project first, then `## X-Curse-Project-ID` in the TOC, a link in the README and the repository secret `CF_API_TOKEN`. After that, a pushed tag `vX.Y.Z` builds and uploads the release (`.github/workflows/release.yml`, BigWigs packager). Never edit `## Version` by hand.
+CurseForge project 1905465 (`should-i-grab`), ID in the TOC as `X-Curse-Project-ID`. The upload needs the repository secret `CF_API_TOKEN`. A pushed tag `vX.Y.Z` builds and uploads the release (`.github/workflows/release.yml`, BigWigs packager). Never edit `## Version` by hand.

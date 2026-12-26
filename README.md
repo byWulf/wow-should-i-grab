@@ -55,4 +55,4 @@ The chances are measured values from WoW Forever players, collected by [Wowhead]
 
 ## License
 
-[MIT](LICENSE)
+MIT, see [LICENSE](LICENSE).

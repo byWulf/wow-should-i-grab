@@ -5,6 +5,7 @@
 ## Author: byWulf
 ## Version: @project-version@
 ## X-License: MIT
+## X-Curse-Project-ID: 1905465
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 ## Dependencies: TradeSkillMaster
 ## SavedVariables: ShouldIGrabDB
