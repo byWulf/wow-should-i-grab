@@ -1,13 +1,13 @@
 ## Interface: 16001
 ## Title: Should I grab?
-## Notes: Shows what a herb or ore vein is worth on average behind its name as you approach it, including Black Lotus, seeds, gems and other extra finds (TSM prices)
-## Notes-deDE: Zeigt beim Näherkommen hinter dem Namen von Kräutern und Erzadern, was sie im Schnitt einbringen, samt Schwarzem Lotus, Samen, Edelsteinen und anderen Zusatzfunden (TSM-Preise)
+## Notes: Shows what a herb or ore vein is worth on average behind its name as you approach it, including Black Lotus, seeds, gems and other extra finds (TSM or Auctionator prices)
+## Notes-deDE: Zeigt beim Näherkommen hinter dem Namen von Kräutern und Erzadern, was sie im Schnitt einbringen, samt Schwarzem Lotus, Samen, Edelsteinen und anderen Zusatzfunden (Preise aus TSM oder Auctionator)
 ## Author: byWulf
 ## Version: @project-version@
 ## X-License: MIT
 ## X-Curse-Project-ID: 1905465
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
-## Dependencies: TradeSkillMaster
+## OptionalDeps: TradeSkillMaster, Auctionator
 ## SavedVariables: ShouldIGrabDB
 ## SavedVariablesPerCharacter: ShouldIGrabCharDB
 

@@ -118,6 +118,25 @@ local function Native() -- the client's functions, as documented
 end
 TooltipDataProcessor = { AddTooltipPostCall = function(kind, f) assert(kind == 21) minimapCall = f end }
 
+-- the settings page: a setting writes into the saved table and tells the addon
+local settings, options = {}, nil
+Settings = { VarType = { Boolean = "boolean", String = "string", Number = "number" },
+	RegisterVerticalLayoutCategory = function() return { GetID = function() return 1 end } end,
+	RegisterAddOnSetting = function(_, _, key, tbl, varType, _, default)
+		assert(type(default) == varType and type(tbl[key]) == varType, key)
+		local s = { SetValueChangedCallback = function(self, f) self.changed = f end }
+		s.Set = function(value) tbl[key] = value s.changed() end
+		settings[key] = s
+		return s
+	end,
+	CreateControlTextContainer = function()
+		local data = {}
+		return { Add = function(_, value, label) data[#data + 1] = { value = value, label = label } end, GetData = function() return data end }
+	end,
+	CreateDropdown = function(_, _, getOptions) options = getOptions end,
+	CreateSliderOptions = function() return {} end, CreateSlider = function() end, CreateCheckbox = function() end,
+	RegisterAddOnCategory = function() end, OpenToCategory = function() end }
+
 local ns = {}
 assert(loadfile("Data.lua"))("ShouldIGrab", ns)
 assert(loadfile("ShouldIGrab.lua"))("ShouldIGrab", ns)
@@ -223,6 +242,11 @@ unreadable = false
 local shown = Hover(S("|T136065:0|tTraumblatt"))
 assert(issecretvalue(shown) and shown.s:find("^|T136065:0|tTraumblatt|c00000001|r |cffcccccc~") and select(2, shown.s:gsub("~", "")) == 1, shown.s)
 print("protected:", shown.s)
+-- plants that are not named like their herb
+for _, name in ipairs({ "Bergsilbersalbei", "Verwelkte Friedensblume", "Arthas’ Tränen" }) do
+	assert(Hover(name):find("~"), name)
+	assert(select(2, Hover(S(name)).s:gsub("~", "")) == 1, name)
+end
 assert(Hover(S("Kupfervorkommen")).s:find("~") and Hover(S("Briefkasten")).s == "Briefkasten")
 -- without the callback the other way in is enough
 local keep = minimapCall
@@ -243,6 +267,29 @@ SlashCmdList.SHOULDIGRAB("untrained") Tick(1) assert(label.shown)
 
 for _, c in ipairs({ "", "list", "debug", "scale 120", "source bad", "source dbmarket" }) do SlashCmdList.SHOULDIGRAB(c) end
 assert(ShouldIGrabDB.scale == 120)
+
+-- prices from Auctionator: by choice, or because TSM is missing; without both there is no price
+target = { guid = GUID(176584), name = "Traumblatt" } Tick(1)
+local function Shown() Tick(1) return label.value.text end
+local fromTSM = Shown()
+assert(settings.priceAddon and settings.scale and settings.untrained and settings.cvars)
+assert(options()[2].label == "Auctionator (nicht geladen)" and options()[1].label == "TradeSkillMaster")
+settings.priceAddon.Set("auctionator") assert(Shown() == fromTSM, "not loaded: TSM is used")
+Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(caller, id)
+	assert(caller == "ShouldIGrab" and type(id) == "number") return 70000000 end } } }
+now = now + 61
+local fromAuctionator = Shown() assert(fromAuctionator ~= fromTSM)
+assert(options()[2].label == "Auctionator")
+SlashCmdList.SHOULDIGRAB("prices tsm") assert(ShouldIGrabDB.priceAddon == "tsm" and Shown() == fromTSM)
+SlashCmdList.SHOULDIGRAB("prices nonsense") assert(ShouldIGrabDB.priceAddon == "tsm")
+local tsm = TSM_API
+TSM_API = nil now = now + 61 assert(Shown() == fromAuctionator)
+SlashCmdList.SHOULDIGRAB("prices") SlashCmdList.SHOULDIGRAB("source x") SlashCmdList.SHOULDIGRAB("options")
+Auctionator = nil now = now + 61 assert(Shown():find("kein Preis"))
+Fire("PLAYER_ENTERING_WORLD")
+TSM_API = tsm now = now + 61 assert(Shown() == fromTSM)
+settings.cvars.Set(false) assert(cvars.SoftTargetInteract == original.SoftTargetInteract)
+settings.cvars.Set(true) assert(cvars.SoftTargetInteract == "3")
 
 -- the player's game settings come back; with Lueur on, nothing is written at all
 Fire("PLAYER_LOGOUT")

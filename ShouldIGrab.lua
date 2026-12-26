@@ -9,30 +9,46 @@ local UNIT = "softinteract"
 local INTERVAL = 0.1        -- seconds between two looks at the target
 local NAME_GRACE = 0.4      -- seconds to wait for a visible name (Lueur fades its own in)
 local PRICE_TTL = 60        -- seconds a price is kept
-local MISSING_TTL = 5       -- the same for "no price" (TSM may still be loading)
+local MISSING_TTL = 5       -- the same for "no price" (the price addon may still be loading)
 local GAP = 6               -- between the name and the value
 local PRIOR_ALL, PRIOR_NODE = 10, 5 -- gathers the loot data weighs against your own
 
-local DEFAULTS = { source = "dbmarket", scale = 100, cvars = true, untrained = false }
+local DEFAULTS = { priceAddon = "tsm", source = "dbmarket", scale = 100, cvars = true, untrained = false }
 
 local L = {
 	NO_PRICE = "no price",
-	HELP = "Commands:\n  /grab scale <50-200> - text size in percent\n  /grab source <TSM price source> - e.g. dbmarket\n  /grab cvars - let the addon switch on the game's object names on/off\n  /grab list - all herbs and veins by value\n  /grab untrained - also show nodes of professions you do not have on/off\n  /grab debug - what the addon sees right now",
-	SOURCE = "Price source: %s", BAD_SOURCE = "TSM does not know this price source: %s",
+	HELP = "Commands:\n  /grab scale <50-200> - text size in percent\n  /grab options - settings\n  /grab prices <tsm|auctionator> - which addon the prices come from\n  /grab source <TSM price source> - e.g. dbmarket\n  /grab cvars - let the addon switch on the game's object names on/off\n  /grab list - all herbs and veins by value\n  /grab untrained - also show nodes of professions you do not have on/off\n  /grab debug - what the addon sees right now",
+	SOURCE = "TSM price source: %s", BAD_SOURCE = "TSM does not know this price source: %s",
 	SCALE = "Text size: %d%%", CVARS = "Switch on object names: %s", UNTRAINED = "Nodes of other professions: %s",
 	ON = "on", OFF = "off", COMBAT = "Not possible in combat.",
 	LIST = "Average value per node (* = estimated chances)",
 	YIELD = "Your yield: herbs %.2fx the usual amount (%d gathers), %.1f taps per vein (%d veins)",
+	PRICES = "Prices from: %s", NO_ADDON = "No prices: please install TradeSkillMaster or Auctionator.",
+	NOT_LOADED = "%s (not loaded)", INSTEAD = "%s (%s is not loaded)",
+	OPT_PRICES = "Prices from", OPT_PRICES_TIP = "If the chosen addon is not loaded, the other one is used.",
+	OPT_TSM_TIP = "Market value from the TSM desktop app. /grab source picks another TSM price source.",
+	OPT_ATR_TIP = "Prices of your own auction house scans.",
+	OPT_SCALE = "Text size (%)", OPT_SCALE_TIP = "Size of the value compared to the name.",
+	OPT_UNTRAINED = "Nodes of other professions", OPT_UNTRAINED_TIP = "Also show nodes of professions this character does not have.",
+	OPT_CVARS = "Switch on object names", OPT_CVARS_TIP = "Switches on the game settings needed to see object names, and gives yours back when you log out.",
 }
 if GetLocale() == "deDE" then
 	L.NO_PRICE = "kein Preis"
-	L.HELP = "Befehle:\n  /grab scale <50-200> - Textgröße in Prozent\n  /grab source <TSM-Preisquelle> - z. B. dbmarket\n  /grab cvars - ob das Addon die Objektnamen des Spiels einschaltet, an/aus\n  /grab list - alle Kräuter und Erzadern nach Wert\n  /grab untrained - auch Vorkommen von Berufen zeigen, die du nicht hast, an/aus\n  /grab debug - was das Addon gerade sieht"
-	L.SOURCE, L.BAD_SOURCE = "Preisquelle: %s", "TSM kennt diese Preisquelle nicht: %s"
+	L.HELP = "Befehle:\n  /grab scale <50-200> - Textgröße in Prozent\n  /grab options - Einstellungen\n  /grab prices <tsm|auctionator> - aus welchem Addon die Preise kommen\n  /grab source <TSM-Preisquelle> - z. B. dbmarket\n  /grab cvars - ob das Addon die Objektnamen des Spiels einschaltet, an/aus\n  /grab list - alle Kräuter und Erzadern nach Wert\n  /grab untrained - auch Vorkommen von Berufen zeigen, die du nicht hast, an/aus\n  /grab debug - was das Addon gerade sieht"
+	L.SOURCE, L.BAD_SOURCE = "TSM-Preisquelle: %s", "TSM kennt diese Preisquelle nicht: %s"
 	L.SCALE, L.CVARS = "Textgröße: %d%%", "Objektnamen einschalten: %s"
 	L.UNTRAINED = "Vorkommen anderer Berufe: %s"
 	L.ON, L.OFF, L.COMBAT = "an", "aus", "Im Kampf nicht möglich."
 	L.LIST = "Durchschnittswert pro Vorkommen (* = geschätzte Chancen)"
 	L.YIELD = "Deine Ausbeute: Kräuter %.2f-mal die übliche Menge (%d Ernten), %.1f Schläge pro Ader (%d Adern)"
+	L.PRICES, L.NO_ADDON = "Preise aus: %s", "Keine Preise: Bitte installiere TradeSkillMaster oder Auctionator."
+	L.NOT_LOADED, L.INSTEAD = "%s (nicht geladen)", "%s (%s ist nicht geladen)"
+	L.OPT_PRICES, L.OPT_PRICES_TIP = "Preise aus", "Ist das gewählte Addon nicht geladen, wird das andere benutzt."
+	L.OPT_TSM_TIP = "Marktwert aus der TSM-Desktop-App. Mit /grab source wählst du eine andere TSM-Preisquelle."
+	L.OPT_ATR_TIP = "Preise aus deinen eigenen Scans im Auktionshaus."
+	L.OPT_SCALE, L.OPT_SCALE_TIP = "Textgröße (%)", "Größe des Betrags im Vergleich zum Namen."
+	L.OPT_UNTRAINED, L.OPT_UNTRAINED_TIP = "Vorkommen anderer Berufe", "Auch Vorkommen von Berufen zeigen, die dieser Charakter nicht hat."
+	L.OPT_CVARS, L.OPT_CVARS_TIP = "Objektnamen einschalten", "Schaltet die Spieleinstellungen ein, die für Objektnamen nötig sind, und stellt deine beim Ausloggen wieder her."
 end
 
 local db, cdb
@@ -58,10 +74,33 @@ end
 
 local prices = {} -- itemID -> { value or nil, time it runs out }
 
+-- The two addons prices can come from. Both are looked up at each use: they may load later.
+local PRICE_ADDONS = {
+	tsm = { name = "TradeSkillMaster", other = "auctionator",
+		loaded = function() return TSM_API ~= nil and TSM_API.GetCustomPriceValue ~= nil end,
+		price = function(itemID) return Call(TSM_API.GetCustomPriceValue, db.source, "i:" .. itemID) end },
+	auctionator = { name = "Auctionator", other = "tsm",
+		loaded = function()
+			local api = Auctionator and Auctionator.API and Auctionator.API.v1
+			return api ~= nil and api.GetAuctionPriceByItemID ~= nil
+		end,
+		price = function(itemID) return Call(Auctionator.API.v1.GetAuctionPriceByItemID, ADDON, itemID) end },
+}
+
+-- The chosen addon, the other one if that is not loaded, nil without both. Never a mix of them:
+-- sums out of two kinds of prices could not be compared.
+local function PriceAddon()
+	local chosen = PRICE_ADDONS[db.priceAddon] or PRICE_ADDONS.tsm
+	if chosen.loaded() then return chosen end
+	local other = PRICE_ADDONS[chosen.other]
+	return other.loaded() and other or nil
+end
+
 local function Price(itemID)
 	local now, cached = GetTime(), prices[itemID]
 	if cached and now < cached[2] then return cached[1] end
-	local value = TSM_API and Call(TSM_API.GetCustomPriceValue, db.source, "i:" .. itemID)
+	local addon = PriceAddon()
+	local value = addon and addon.price(itemID)
 	if type(value) ~= "number" or value <= 0 then value = nil end
 	prices[itemID] = { value, now + (value and PRICE_TTL or MISSING_TTL) }
 	return value
@@ -142,12 +181,13 @@ local function ObjectID(guid)
 end
 
 -- Some herbs have more object numbers than the loot data knows, and the minimap only gives names:
--- those are found by their name. A herb is named like its item in every client language, veins are
--- known in English and German; in other languages the addon learns their names when you see them.
+-- those are found by their name. Most plants are named like the herb item. Veins and the plants with
+-- a name of their own are known in English and German; in other languages the addon learns their names when you see them.
 local byName, namesMissing, namesAt = {}, true, 0
-local veinByName = {}
+local nodeByName = {} -- veins, and plants not named like their herb
 for _, node in pairs(ns.nodes) do
-	if node.kind == "vein" then veinByName[node[GetLocale()] or node.key] = node end
+	local name = node[GetLocale()] or (node.kind == "vein" and node.key)
+	if name then nodeByName[name] = node end
 end
 
 local function NodeByName(name)
@@ -166,7 +206,7 @@ local function NodeByName(name)
 			end
 		end
 	end
-	return byName[name] and byName[name].node or veinByName[name] or ns.nodes[seenNames[name] or 0]
+	return byName[name] and byName[name].node or nodeByName[name] or ns.nodes[seenNames[name] or 0]
 end
 
 local SKILL_LINES = { herb = 182, vein = 186 }
@@ -421,9 +461,11 @@ local function ValueForSecret(secret)
 	end
 	NodeByName("")
 	for name, entry in pairs(byName) do Add(name, entry.node) end
-	for name, node in pairs(veinByName) do Add(name, node) end
+	for name, node in pairs(nodeByName) do
+		if not byName[name] then Add(name, node) end
+	end
 	for name, id in pairs(seenNames) do
-		if not byName[name] and not veinByName[name] and ns.nodes[id] then Add(name, ns.nodes[id]) end
+		if not byName[name] and not nodeByName[name] and ns.nodes[id] then Add(name, ns.nodes[id]) end
 	end
 	return result
 end
@@ -618,6 +660,10 @@ function handlers.ADDON_LOADED(name)
 	db.names = db.names or {}
 	seenNames = db.names[GetLocale()] or {}
 	db.names[GetLocale()] = seenNames
+	if ns.InitOptions then
+		local ok, err = pcall(ns.InitOptions)
+		if not ok then Log("options: error " .. Describe(err)) end
+	end
 	events:SetScript("OnUpdate", function(_, elapsed)
 		since = since + elapsed
 		if since < INTERVAL then return end
@@ -626,13 +672,20 @@ function handlers.ADDON_LOADED(name)
 	end)
 end
 
+local warned = false
 function handlers.PLAYER_ENTERING_WORLD()
 	NodeByName("") -- asks the game for the herb names
 	Log(("start: build %s, %s, ways in: %s, herbalism %s, mining %s, protected texts %s"):format(tostring(GetBuildInfo and select(2, GetBuildInfo())),
 		GetLocale(), table.concat(ways, ", "), tostring(Trained("herb")), tostring(Trained("vein")),
 		tostring(C_Secrets and Call(C_Secrets.HasSecretRestrictions))))
 	-- account settings and other addons' values arrive a little later
-	C_Timer.After(3, ApplyCVars)
+	C_Timer.After(3, function()
+		ApplyCVars()
+		if not PriceAddon() and not warned then
+			warned = true
+			Print(L.NO_ADDON)
+		end
+	end)
 end
 
 function handlers.PLAYER_LOGOUT()
@@ -656,6 +709,46 @@ end)
 for event in pairs(handlers) do pcall(events.RegisterEvent, events, event) end
 
 ---------------------------------------------------------------------------
+-- Settings page (Options > AddOns)
+---------------------------------------------------------------------------
+
+function ns.InitOptions()
+	if not (Settings and Settings.RegisterVerticalLayoutCategory and Settings.RegisterAddOnSetting) then return end
+	local category = Settings.RegisterVerticalLayoutCategory("Should I grab?")
+
+	local function Register(key, varType, label, onChanged)
+		local setting = Settings.RegisterAddOnSetting(category, "ShouldIGrab_" .. key, key, db, varType, label, DEFAULTS[key])
+		setting:SetValueChangedCallback(function()
+			if onChanged then onChanged() end
+			shown.retext = 0
+		end)
+		return setting
+	end
+
+	Settings.CreateDropdown(category, Register("priceAddon", Settings.VarType.String, L.OPT_PRICES, function() prices = {} end), function()
+		local container = Settings.CreateControlTextContainer()
+		for _, key in ipairs({ "tsm", "auctionator" }) do
+			local addon = PRICE_ADDONS[key]
+			container:Add(key, addon.loaded() and addon.name or L.NOT_LOADED:format(addon.name), key == "tsm" and L.OPT_TSM_TIP or L.OPT_ATR_TIP)
+		end
+		return container:GetData()
+	end, L.OPT_PRICES_TIP)
+
+	local options = Settings.CreateSliderOptions(50, 200, 5)
+	if MinimalSliderWithSteppersMixin and MinimalSliderWithSteppersMixin.Label then
+		options:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right)
+	end
+	Settings.CreateSlider(category, Register("scale", Settings.VarType.Number, L.OPT_SCALE), options, L.OPT_SCALE_TIP)
+	Settings.CreateCheckbox(category, Register("untrained", Settings.VarType.Boolean, L.OPT_UNTRAINED), L.OPT_UNTRAINED_TIP)
+	Settings.CreateCheckbox(category, Register("cvars", Settings.VarType.Boolean, L.OPT_CVARS, function()
+		if db.cvars then ApplyCVars() else RestoreCVars() end
+	end), L.OPT_CVARS_TIP)
+
+	Settings.RegisterAddOnCategory(category)
+	ns.settingsCategory = category
+end
+
+---------------------------------------------------------------------------
 -- Slash command
 ---------------------------------------------------------------------------
 
@@ -667,6 +760,26 @@ function commands.scale(value)
 	value = tonumber(value)
 	if value then db.scale = math.max(50, math.min(200, math.floor(value))) end
 	Print(L.SCALE:format(db.scale))
+end
+
+local function PricesText()
+	local chosen, used = PRICE_ADDONS[db.priceAddon] or PRICE_ADDONS.tsm, PriceAddon()
+	if not used then return L.NO_ADDON end
+	return L.PRICES:format(used == chosen and used.name or L.INSTEAD:format(used.name, chosen.name))
+end
+
+function commands.prices(value)
+	value = value:lower()
+	if value ~= "" and not PRICE_ADDONS[value] then return Print(L.HELP) end
+	if value ~= "" then
+		db.priceAddon, prices = value, {}
+	end
+	Print(PricesText())
+end
+
+function commands.options()
+	if InCombatLockdown() then return Print(L.COMBAT) end
+	if ns.settingsCategory then Settings.OpenToCategory(ns.settingsCategory:GetID()) end
 end
 
 function commands.source(value)
@@ -707,6 +820,7 @@ function commands.list()
 	local yield, herbs = Yield("herb")
 	local taps, veins = Yield("vein")
 	Print(L.LIST)
+	print("  " .. PricesText())
 	for _, row in ipairs(rows) do
 		print(("  %s %s%s  %s"):format(ItemIcon(row.node[1][1]), NodeName(row.node), row.node.estimate and "*" or "", Money(row.total)))
 	end
@@ -718,6 +832,7 @@ function commands.debug()
 	Print(("object=%s id=%s name=%s node=%s plate=%s anchor=%s lueur=%s"):format(tostring(Call(UnitIsGameObject, UNIT)),
 		tostring(ObjectID(Call(UnitGUID, UNIT))), tostring(name or Call(UnitName, UNIT)), tostring(node ~= nil),
 		tostring(CurrentPlate() ~= nil), tostring(shown.anchor ~= nil), tostring(LueurActive())))
+	print("  " .. PricesText() .. ", TSM: " .. db.source)
 	print("  minimap: " .. #minimapLog .. " entries, ways in: " .. table.concat(ways, ", "))
 	for i = math.max(1, #minimapLog - 7), #minimapLog do print("  " .. minimapLog[i]:gsub("|", "||"):gsub("\n", "\\n")) end
 	for _, entry in ipairs(NEEDED) do print("  " .. entry[1] .. " = " .. tostring(C_CVar.GetCVar(entry[1]))) end
