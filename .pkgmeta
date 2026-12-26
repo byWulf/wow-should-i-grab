@@ -1,0 +1,9 @@
+package-as: ShouldIGrab
+
+ignore:
+  - AGENTS.md
+  - CLAUDE.md
+  - tools
+
+required-dependencies:
+  - tradeskill-master
