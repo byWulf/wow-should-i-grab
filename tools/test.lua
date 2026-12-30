@@ -321,6 +321,15 @@ TSM_API = tsm now = now + 61 assert(Shown() == fromTSM)
 settings.cvars.Set(false) assert(cvars.SoftTargetInteract == original.SoftTargetInteract)
 settings.cvars.Set(true) assert(cvars.SoftTargetInteract == "3")
 
+-- other addons get the same value as shown, by object number or name
+local copper, lowerLimit, text = ShouldIGrab.GetValue(176584)
+assert(copper > 0 and lowerLimit == false and text == Shown())
+assert(ShouldIGrab.GetValue("Traumblatt") == copper and ShouldIGrab.GetValue("Kupfervorkommen") > 0)
+assert(ShouldIGrab.GetValue("Briefkasten") == nil and ShouldIGrab.GetValue(1) == nil and ShouldIGrab.GetValue() == nil)
+assert(ShouldIGrab.GetValue(SECRET) == nil and ShouldIGrab.GetValue({}) == nil)
+TSM_API = nil now = now + 61 assert(ShouldIGrab.GetValue(176584) == nil)
+TSM_API = tsm now = now + 61 assert(ShouldIGrab.GetValue(176584) == copper)
+
 -- the player's game settings come back; with Lueur on, nothing is written at all
 Fire("PLAYER_LOGOUT")
 for k, v in pairs(original) do assert(cvars[k] == v, k) end

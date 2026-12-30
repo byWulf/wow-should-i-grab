@@ -261,6 +261,29 @@ local function CurrentPlate()
 end
 
 ---------------------------------------------------------------------------
+-- For other addons
+---------------------------------------------------------------------------
+
+ShouldIGrab = {}
+
+-- What a herb or vein brings on average, the same value this addon shows.
+-- node: its object number, or its name in the language of the client
+-- Returns the value in copper, whether that is only a lower limit (no price for the herb or ore
+-- itself), and the text with coins. Returns nil for an unknown node, without any price, and as long
+-- as herb names or prices are not loaded yet: ask again a few seconds later.
+-- Nodes of professions the character does not have are answered like all others.
+function ShouldIGrab.GetValue(node)
+	node = Plain(node)
+	if not db or node == nil then return nil end
+	local found
+	if type(node) == "number" then found = ns.nodes[node] elseif type(node) == "string" then found = NodeByName(node) end
+	if not found then return nil end
+	local total, missing = NodeValue(found)
+	if not total then return nil end
+	return total, missing, ValueText(found)
+end
+
+---------------------------------------------------------------------------
 -- Display
 ---------------------------------------------------------------------------
 

@@ -61,6 +61,16 @@ Then `/reload` in game.
 - `/grab cvars`: whether the addon switches on the game's object names
 - `/grab debug`: what the addon sees right now (helpful for bug reports)
 
+## For addon authors
+
+`ShouldIGrab.GetValue(node)` returns the value this addon shows. `node` is the object ID or the name in the client's language:
+
+```lua
+local copper, isLowerLimit, text = ShouldIGrab.GetValue("Dreamfoil") -- 18900, false, "~1g 89s" with coin icons
+```
+
+It returns `nil` for unknown nodes, without a price, and while names or prices are still loading after login. Add `ShouldIGrab` to your `OptionalDeps`.
+
 ## Where the chances come from
 
 The chances are measured values from WoW Forever players, collected by [Wowhead](https://www.wowhead.com/forever/objects/herbs), with the hotfix of December 17, 2026 (twice the herbs, 1-3% bonus Black Lotus) taken into account. The auction house cut is not deducted. `>` instead of `~` in front of a value means that there is no price for the herb or ore itself, so it is only a lower limit.
